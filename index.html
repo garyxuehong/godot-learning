@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Godot 4 Learning Tracker</title>
+<style>
+  :root { color-scheme: light dark; --accent: #3b82f6; --line: #8884; --muted: #8888; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; line-height: 1.5; margin: 0; padding: 1.5rem 1rem; max-width: 860px; margin-inline: auto; }
+  h1 { margin: 0 0 .25rem; }
+  .sub { color: var(--muted); margin: 0 0 1.25rem; }
+  a.btn { display: inline-block; padding: .5rem .9rem; border-radius: 6px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
+  section { border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; margin: 1rem 0; }
+  h2 { font-size: 1.1rem; margin: 0 0 .6rem; }
+  .progress { height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+  .meta { display: flex; justify-content: space-between; color: var(--muted); font-size: .9rem; margin-top: .4rem; }
+  label.item { display: flex; gap: .6rem; align-items: flex-start; padding: .35rem 0; cursor: pointer; }
+  label.item input { margin-top: .3rem; }
+  label.item.done span { text-decoration: line-through; color: var(--muted); }
+  .timer { font-size: 2.2rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+  button { font: inherit; padding: .45rem .8rem; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  .toc a { color: var(--accent); }
+  .toc li { margin: .15rem 0; }
+  .reset { margin-top: .5rem; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .progress > div { transition: none; } }
+</style>
+</head>
+<body>
+
+<h1>Godot 4 Learning Tracker</h1>
+<p class="sub">Track progress on the study guide. Checkmarks save in this browser only.</p>
+<p><a class="btn" href="godot-basics.html">Open study guide</a></p>
+
+<section>
+  <h2>Overall progress</h2>
+  <div class="progress"><div id="bar"></div></div>
+  <div class="meta"><span id="pct">0%</span><span id="count">0 / 0</span></div>
+</section>
+
+<section>
+  <h2>Checklist: before moving on</h2>
+  <div id="checklist"></div>
+</section>
+
+<section>
+  <h2>4-hour practice plan</h2>
+  <div id="plan"></div>
+</section>
+
+<section>
+  <h2>Focus timer</h2>
+  <div class="timer" id="timer">25:00</div>
+  <div class="row" style="margin-top:.5rem">
+    <select id="mins" aria-label="Session length">
+      <option value="25">25 min</option>
+      <option value="45">45 min</option>
+      <option value="60">60 min</option>
+    </select>
+    <button class="primary" id="start">Start</button>
+    <button id="pause">Pause</button>
+    <button id="reset">Reset</button>
+  </div>
+</section>
+
+<section class="toc">
+  <h2>Guide contents</h2>
+  <ol>
+    <li><a href="godot-basics.html">Mental model: everything is a tree</a></li>
+    <li><a href="godot-basics.html">Editor layout</a></li>
+    <li><a href="godot-basics.html">Nodes you need first</a></li>
+    <li><a href="godot-basics.html">The game loop: lifecycle callbacks</a></li>
+    <li><a href="godot-basics.html">Minimal example: a moving player</a></li>
+    <li><a href="godot-basics.html">Signals: the event system</a></li>
+    <li><a href="godot-basics.html">Scripts and scenes</a></li>
+    <li><a href="godot-basics.html">Common beginner mistakes</a></li>
+    <li><a href="godot-basics.html">Practice plan (4 hours)</a></li>
+    <li><a href="godot-basics.html">Checklist before moving on</a></li>
+  </ol>
+</section>
+
+<script>
+(() => {
+  const KEY = "godot-learning-progress-v1";
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
+
+  const checklist = [
+    "I can explain scene vs node vs instance.",
+    "I know which code goes in _physics_process and why.",
+    "I can move a CharacterBody2D with velocity and move_and_slide().",
+    "I can connect a signal and emit a custom one.",
+    "I can reference child and sibling nodes safely."
+  ];
+
+  const plan = [
+    ["0:00 to 0:45", "Install Godot 4 (latest 4.x). Create a project. Make a Node2D root with a Sprite2D child."],
+    ["0:45 to 1:30", "Make Main.tscn, set it as the main scene, and instance Player.tscn inside it."],
+    ["1:30 to 2:30", "Build the player from section 5. Add walls with StaticBody2D and collision."],
+    ["2:30 to 3:15", "Add Camera2D to the player. Add an Area2D pickup that prints on contact."],
+    ["3:15 to 4:00", "Write a custom signal. Use a Timer for a cooldown. Review the lifecycle functions."]
+  ];
+
+  const items = [
+    ...checklist.map((t, i) => ({ id: "c" + i, text: t })),
+    ...plan.map((p, i) => ({ id: "p" + i, text: p[0] + " - " + p[1] }))
+  ];
+
+  const mount = (el, list, prefix) => {
+    list.forEach((t, i) => {
+      const id = prefix + i;
+      const label = document.createElement("label");
+      label.className = "item" + (saved[id] ? " done" : "");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = !!saved[id];
+      const span = document.createElement("span");
+      span.textContent = t;
+      label.append(box, span);
+      box.addEventListener("change", () => {
+        saved[id] = box.checked;
+        label.classList.toggle("done", box.checked);
+        save(); update();
+      });
+      el.append(label);
+    });
+  };
+
+  const update = () => {
+    const done = items.filter(i => saved[i.id]).length;
+    const pct = items.length ? Math.round(done / items.length * 100) : 0;
+    document.getElementById("bar").style.width = pct + "%";
+    document.getElementById("pct").textContent = pct + "%";
+    document.getElementById("count").textContent = done + " / " + items.length;
+  };
+
+  mount(document.getElementById("checklist"), checklist, "c");
+  mount(document.getElementById("plan"), plan.map(p => p[0] + " - " + p[1]), "p");
+  update();
+
+  // Focus timer
+  const display = document.getElementById("timer");
+  const mins = document.getElementById("mins");
+  let remaining = 25 * 60, handle = null;
+  const render = () => {
+    const m = Math.floor(remaining / 60), s = remaining % 60;
+    display.textContent = String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  };
+  const stop = () => { clearInterval(handle); handle = null; };
+  document.getElementById("start").addEventListener("click", () => {
+    if (handle) return;
+    handle = setInterval(() => {
+      if (remaining > 0) { remaining--; render(); }
+      if (remaining === 0) { stop(); display.textContent = "Done"; }
+    }, 1000);
+  });
+  document.getElementById("pause").addEventListener("click", stop);
+  document.getElementById("reset").addEventListener("click", () => {
+    stop(); remaining = Number(mins.value) * 60; render();
+  });
+  mins.addEventListener("change", () => { stop(); remaining = Number(mins.value) * 60; render(); });
+  render();
+})();
+</script>
+
+</body>
+</html>

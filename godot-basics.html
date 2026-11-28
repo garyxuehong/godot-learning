@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Godot 4 Basics: Editor and Core Model</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; max-width: 820px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { border-bottom: 2px solid currentColor; padding-bottom: .3rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid #8884; padding-bottom: .2rem; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #8882; padding: .1rem .3rem; border-radius: 4px; }
+  pre { background: #8882; padding: 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #8884; padding: .4rem .6rem; text-align: left; }
+  .tip { border-left: 4px solid #3b82f6; padding: .5rem 1rem; background: #3b82f61a; }
+</style>
+</head>
+<body>
+
+<h1>Godot 4 Basics: Editor and Core Model</h1>
+<p>Target: about 4 hours of study. Covers item 1 of the learning path: the editor, the scene and node model, and the game loop.</p>
+
+<h2>1. Mental model: everything is a tree</h2>
+<ul>
+  <li>A <strong>Node</strong> is the basic unit. Nodes have a name, properties, child nodes, and lifecycle callbacks.</li>
+  <li>A <strong>Scene</strong> is a saved tree of nodes, stored as a <code>.tscn</code> file. Think of it as a reusable prefab or class.</li>
+  <li>A <strong>Scene instance</strong> places a saved scene inside another scene. Changing the source scene updates every instance.</li>
+  <li>The running game is a single tree rooted at <code>SceneTree</code>. The root scene is the one you run.</li>
+</ul>
+<p class="tip">Backend analogy: a scene is like a service with its own components. Instancing is composition. Signals are the event bus between them.</p>
+
+<h2>2. Editor layout</h2>
+<table>
+  <tr><th>Panel</th><th>Purpose</th></tr>
+  <tr><td>Scene (dock)</td><td>The node tree of the open scene. Add, remove, and reparent nodes here.</td></tr>
+  <tr><td>Inspector</td><td>Properties of the selected node. Exported variables appear here.</td></tr>
+  <tr><td>FileSystem</td><td>Project files: scenes, scripts, textures.</td></tr>
+  <tr><td>2D / 3D / Script tabs</td><td>Switch between the viewport and the code editor.</td></tr>
+  <tr><td>Output and Debugger</td><td>Print output, errors, and runtime inspection.</td></tr>
+  <tr><td>Play buttons (F5, F6)</td><td>Run the main scene, or run the current scene (F6).</td></tr>
+</table>
+<p>Shortcuts: <code>Ctrl+A</code> adds a node, <code>F5</code> runs the project, <code>F6</code> runs the current scene, <code>Ctrl+S</code> saves.</p>
+
+<h2>3. Nodes you need first</h2>
+<table>
+  <tr><th>Node</th><th>Use</th></tr>
+  <tr><td><code>Node2D</code></td><td>Base for 2D objects. Has position, rotation, scale, z_index.</td></tr>
+  <tr><td><code>Sprite2D</code></td><td>Displays a texture.</td></tr>
+  <tr><td><code>AnimatedSprite2D</code></td><td>Plays frame-based animations from a SpriteFrames resource.</td></tr>
+  <tr><td><code>CharacterBody2D</code></td><td>Moves under your control and collides with the world. Used for the player and enemies.</td></tr>
+  <tr><td><code>CollisionShape2D</code></td><td>Gives a physics body its shape. Must be a child of a physics node.</td></tr>
+  <tr><td><code>Area2D</code></td><td>Detects overlap without solid collision. Used for triggers, pickups, and hitboxes.</td></tr>
+  <tr><td><code>Camera2D</code></td><td>Controls the view. Can follow a target and clamp to limits.</td></tr>
+  <tr><td><code>Timer</code></td><td>Emits <code>timeout</code> after a delay. Good for cooldowns.</td></tr>
+  <tr><td><code>Control</code></td><td>Base for UI elements such as Label, Button, and Panel.</td></tr>
+</table>
+
+<h2>4. The game loop: lifecycle callbacks</h2>
+<pre><code>extends CharacterBody2D
+
+func _enter_tree() -&gt; void:
+    pass  # node added to the tree
+
+func _ready() -&gt; void:
+    pass  # runs once, after all children are ready
+
+func _process(delta: float) -&gt; void:
+    pass  # every rendered frame, variable rate. Use for visuals and UI.
+
+func _physics_process(delta: float) -&gt; void:
+    pass  # fixed rate (60 Hz by default). Use for movement and physics.
+
+func _exit_tree() -&gt; void:
+    pass  # node removed from the tree
+</code></pre>
+<ul>
+  <li><code>delta</code> is the time since the last call, in seconds. Multiply speeds by it to keep motion frame-rate independent.</li>
+  <li>Rule of thumb: movement and collision in <code>_physics_process</code>. Visual effects and UI in <code>_process</code>.</li>
+</ul>
+
+<h2>5. Minimal example: a moving player</h2>
+<pre><code>extends CharacterBody2D
+
+@export var speed: float = 200.0
+
+func _physics_process(delta: float) -&gt; void:
+    var dir: Vector2 = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    velocity = dir * speed
+    move_and_slide()
+</code></pre>
+<p>Attach this script to a <code>CharacterBody2D</code> with a <code>CollisionShape2D</code> and a <code>Sprite2D</code> child. <code>ui_left</code> and the other actions exist by default.</p>
+
+<h2>6. Signals: the event system</h2>
+<pre><code>signal health_changed(new_health: int)
+
+var health: int = 100:
+    set(value):
+        health = value
+        health_changed.emit(value)
+
+# In another node:
+# player.health_changed.connect(_on_player_health_changed)
+
+func _on_player_health_changed(new_health: int) -&gt; void:
+    print("Health: ", new_health)
+</code></pre>
+<p>Connect signals in the editor (Node tab) or in code. Prefer code connections when you need them to be explicit.</p>
+
+<h2>7. Scripts and scenes</h2>
+<ul>
+  <li>Attach a script to a node with the "Attach script" button. One script per node.</li>
+  <li>Use typed GDScript: <code>var x: int</code>, <code>func f(a: float) -&gt; Vector2</code>.</li>
+  <li>Reference other nodes by path: <code>$Sprite2D</code> (child), <code>get_node("../Camera")</code>, or <code>@onready var sprite: Sprite2D = $Sprite2D</code>.</li>
+  <li><code>@onready</code> runs the assignment just before <code>_ready()</code>, so child nodes exist.</li>
+</ul>
+
+<h2>8. Common beginner mistakes</h2>
+<ul>
+  <li>Moving a <code>CharacterBody2D</code> by setting <code>position</code> directly. Use <code>velocity</code> and <code>move_and_slide()</code>.</li>
+  <li>Forgetting that <code>CollisionShape2D</code> needs a shape resource assigned.</li>
+  <li>Collision not working because of layers and masks. Check both sides in the Inspector.</li>
+  <li>Running a scene that isn't set as the main scene. Use F6 to run the current scene.</li>
+  <li>Using Godot 3 tutorials. Godot 4 renamed many APIs.</li>
+</ul>
+
+<h2>9. Practice plan (4 hours)</h2>
+<table>
+  <tr><th>Time</th><th>Task</th></tr>
+  <tr><td>0:00 to 0:45</td><td>Install Godot 4 (latest 4.x). Create a project. Explore the editor. Make a scene with a Node2D root and a Sprite2D child.</td></tr>
+  <tr><td>0:45 to 1:30</td><td>Make <code>Main.tscn</code>, set it as the main scene, and instance a <code>Player.tscn</code> inside it.</td></tr>
+  <tr><td>1:30 to 2:30</td><td>Build the player from section 5. Add walls with <code>StaticBody2D</code> and collision. Confirm movement stops at walls.</td></tr>
+  <tr><td>2:30 to 3:15</td><td>Add a <code>Camera2D</code> to the player. Add an <code>Area2D</code> pickup that prints when touched. Connect its <code>body_entered</code> signal.</td></tr>
+  <tr><td>3:15 to 4:00</td><td>Write a custom signal (section 6). Use a Timer for a cooldown. Review the lifecycle functions until you can explain each one.</td></tr>
+</table>
+
+<h2>10. Checklist before moving on</h2>
+<ul>
+  <li>I can explain scene vs node vs instance.</li>
+  <li>I know which code goes in <code>_physics_process</code> and why.</li>
+  <li>I can move a <code>CharacterBody2D</code> with <code>velocity</code> and <code>move_and_slide()</code>.</li>
+  <li>I can connect a signal and emit a custom one.</li>
+  <li>I can reference child and sibling nodes safely.</li>
+</ul>
+
+</body>
+</html>
